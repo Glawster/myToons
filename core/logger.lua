@@ -1,4 +1,4 @@
-local oma = organiseMyAlts
+local oma = myToons
 
 -- Keep logs useful for debugging without growing SavedVariables indefinitely.
 local MAX_LOG_ENTRIES = 200
@@ -8,14 +8,6 @@ local VALID_LEVELS = {
     WARN = true,
     ERROR = true,
 }
-
-function oma:print(...)
-    print("|cff00ff98[organiseMyAlts]|r", ...)
-end
-
-function oma:printSection(title)
-    print("|cff00ff98[organiseMyAlts]|r", "|cffffff00" .. title .. "|r")
-end
 
 function oma:log(level, msg)
     if not self.db then
@@ -69,7 +61,7 @@ function oma:trimLogs()
 end
 
 function oma:logDebug(...)
-    if not self.db or not self.db.settings or not self.db.settings.debug then
+    if not self.db or not self.db.settings or not self.db.settings.technicalDetails then
         return
     end
 
@@ -91,5 +83,4 @@ function oma:resetLogs()
     end
 
     self.db.logs = {}
-    self:print("logs cleared")
 end

@@ -1,4 +1,4 @@
-local oma = organiseMyAlts
+local oma = myToons
 
 local priorityWeight = {
     critical = 4,
@@ -14,7 +14,7 @@ end
 
 function oma:ensureTemplateTasks()
     local charKey = self:getCurrentCharacterKey()
-    if not charKey then
+    if not charKey or not self.client.hasStarterTasks then
         return
     end
 
@@ -61,11 +61,15 @@ function oma:ensureTemplateTasks()
 end
 
 function oma:createTask(name, resetType)
+    name = name:match("^%s*(.-)%s*$")
+    if name == "" then
+        return false, "Type a name for the task first."
+    end
+
     local charKey = self:getCurrentCharacterKey()
     if not charKey then
-        self:print("unable to identify current character")
         self:log("ERROR", "event=task.create.failed reason=missing_character source=slash_create")
-        return
+        return false, "Your character could not be identified."
     end
 
     local prefix = resetType == "weekly" and "custom_weekly" or "custom_daily"
@@ -83,7 +87,6 @@ function oma:createTask(name, resetType)
         createdAt = time(),
     }
 
-    self:print("task added:", name)
     self:log(
         "INFO",
         string.format(
@@ -96,22 +99,44 @@ function oma:createTask(name, resetType)
     )
 end
 
+-- Takes a task away for good. Returns it, so the caller can offer to put it back.
+function oma:removeTask(taskId)
+    local task = self.db.tasks[taskId]
+    if not task then
+        return false, "That task no longer exists."
+    end
+    self.db.tasks[taskId] = nil
+    self:log("INFO", string.format("event=task.remove id=%s task=%q char=%s", taskId, task.name, task.character or "unknown"))
+    return task
+end
+
+function oma:restoreTask(task)
+    self.db.tasks[task.id] = task
+    self:log("INFO", string.format("event=task.restore id=%s task=%q char=%s", task.id, task.name, task.character or "unknown"))
+end
+
+-- Only the character being played can do its tasks.
+function oma:canTickTask(task)
+    return task.character == self:getCurrentCharacterKey()
+end
+
 function oma:markTaskComplete(taskId)
     local task = self.db.tasks[taskId]
     if not task then
-        self:print("task not found:", taskId)
         self:log(
             "WARN",
             string.format("event=task.lookup.failed id=%s source=mark_complete", taskId)
         )
-        return
+        return false, "That task no longer exists."
+    end
+    if not self:canTickTask(task) then
+        return false, "Log in to that character to change its tasks."
     end
 
     local previousCompleted = task.completed and "true" or "false"
     task.completed = true
     task.completedAt = time()
 
-    self:print("task completed:", task.name)
     self:log(
         "INFO",
         string.format(
@@ -126,19 +151,20 @@ end
 function oma:markTaskIncomplete(taskId)
     local task = self.db.tasks[taskId]
     if not task then
-        self:print("task not found:", taskId)
         self:log(
             "WARN",
             string.format("event=task.lookup.failed id=%s source=mark_incomplete", taskId)
         )
-        return
+        return false, "That task no longer exists."
+    end
+    if not self:canTickTask(task) then
+        return false, "Log in to that character to change its tasks."
     end
 
     local previousCompleted = task.completed and "true" or "false"
     task.completed = false
     task.completedAt = nil
 
-    self:print("task reset:", task.name)
     self:log(
         "INFO",
         string.format(
@@ -151,7 +177,10 @@ function oma:markTaskIncomplete(taskId)
 end
 
 function oma:getTasksForCurrentCharacter()
-    local charKey = self:getCurrentCharacterKey()
+    return self:getTasksForCharacter(self:getCurrentCharacterKey())
+end
+
+function oma:getTasksForCharacter(charKey)
     local result = {}
 
     if not charKey then
@@ -205,11 +234,6 @@ end
 
 function oma:markTaskByVisibleIndex(indexText, shouldComplete)
     if indexText == "" then
-        if shouldComplete then
-            self:print("usage: /oma done <number>")
-        else
-            self:print("usage: /oma undo <number>")
-        end
         self:log(
             "WARN",
             string.format(
@@ -217,12 +241,11 @@ function oma:markTaskByVisibleIndex(indexText, shouldComplete)
                 shouldComplete and "slash_done" or "slash_undo"
             )
         )
-        return
+        return false, "Say which task, for example /alts done 2."
     end
 
     local index = tonumber(indexText)
     if not index then
-        self:print("invalid selection:", indexText)
         self:log(
             "WARN",
             string.format(
@@ -231,15 +254,13 @@ function oma:markTaskByVisibleIndex(indexText, shouldComplete)
                 shouldComplete and "slash_done" or "slash_undo"
             )
         )
-        return
+        return false, "Use the number shown beside the task."
     end
 
     local visibleTasks = self:getVisibleTasksForCurrentCharacter(nil, true)
     local task = visibleTasks[index]
 
     if not task then
-        self:print("no task found for selection:", index)
-        self:print("run /oma tasks to see numbered tasks")
         self:log(
             "WARN",
             string.format(
@@ -249,80 +270,13 @@ function oma:markTaskByVisibleIndex(indexText, shouldComplete)
                 shouldComplete and "slash_done" or "slash_undo"
             )
         )
-        return
+        return false, "There is no task with that number."
     end
 
     if shouldComplete then
-        self:markTaskComplete(task.id)
-    else
-        self:markTaskIncomplete(task.id)
+        return self:markTaskComplete(task.id)
     end
-
-    self:printTasksForCurrentCharacter()
-end
-
-function oma:printTasksForCurrentCharacter()
-    local tasks = self:getVisibleTasksForCurrentCharacter(nil, true)
-
-    self:printSection("tasks...")
-
-    if #tasks == 0 then
-        self:print("no tasks for this character")
-        return
-    end
-
-    for index, task in ipairs(tasks) do
-        self:print(
-            string.format(
-                "%d. [%s] %s (%s, %s)",
-                index,
-                task.completed and "done" or "todo",
-                task.name,
-                task.resetType or "unknown",
-                task.priority or "low"
-            )
-        )
-
-        if task.locationHint then
-            self:print("   where:", task.locationHint)
-        end
-
-        if task.pickupHint then
-            self:print("   how:", task.pickupHint)
-        end
-    end
-end
-
-function oma:printNextTasks()
-    local tasks = self:getVisibleTasksForCurrentCharacter(3, false)
-
-    self:printSection("next steps...")
-
-    if #tasks == 0 then
-        self:print("all tasks complete — switch alt?")
-        return
-    end
-
-    for index, task in ipairs(tasks) do
-        self:print(
-            string.format(
-                "%d. [%s] %s (%s, %s)",
-                index,
-                task.completed and "done" or "todo",
-                task.name,
-                task.resetType or "unknown",
-                task.priority or "low"
-            )
-        )
-
-        if task.locationHint then
-            self:print("   where:", task.locationHint)
-        end
-
-        if task.pickupHint then
-            self:print("   how:", task.pickupHint)
-        end
-    end
+    return self:markTaskIncomplete(task.id)
 end
 
 function oma:resetTasks(scope)
@@ -336,9 +290,6 @@ function oma:resetTasks(scope)
             resetCount = resetCount + 1
         end
 
-        self:printSection("reset...")
-        self:print("reset tasks for: all characters")
-        self:print("tasks reset:", resetCount)
         self:log(
             "INFO",
             string.format("event=tasks.reset scope=all reset_count=%d source=slash_reset", resetCount)
@@ -347,7 +298,6 @@ function oma:resetTasks(scope)
     end
 
     if not currentCharKey then
-        self:print("unable to identify current character")
         self:log("ERROR", "event=tasks.reset.failed scope=current reason=missing_character source=slash_reset")
         return
     end
@@ -360,9 +310,6 @@ function oma:resetTasks(scope)
         end
     end
 
-    self:printSection("reset...")
-    self:print("reset tasks for:", currentCharKey)
-    self:print("tasks reset:", resetCount)
     self:log(
         "INFO",
         string.format(
@@ -371,26 +318,4 @@ function oma:resetTasks(scope)
             resetCount
         )
     )
-end
-
-function oma:resetTasksForCurrentCharacter()
-    local charKey = self:getCurrentCharacterKey()
-    if not charKey then
-        self:print("unable to identify current character")
-        return
-    end
-
-    local resetCount = 0
-
-    for _, task in pairs(self.db.tasks or {}) do
-        if task.character == charKey then
-            task.completed = false
-            task.completedAt = nil
-            resetCount = resetCount + 1
-        end
-    end
-
-    self:printSection("reset...")
-    self:print("reset tasks for:", charKey)
-    self:print("tasks reset:", resetCount)
 end

@@ -1,0 +1,42 @@
+## Interface: 120107, 120001, 16001
+## Title: myToons
+## Notes: Solo planner for alts: tasks, item levels, keybinds and the warbank
+## Author: Glawster
+## Version: 1.1.1
+## SavedVariables: myToonsDB
+
+core/init.lua
+core/client.lua
+core/talents.lua
+core/logger.lua
+data/characters.lua
+data/characterScan.lua
+data/characterRows.lua
+data/experience.lua
+data/spellTypes.lua
+data/keybindings.lua
+data/resets.lua
+data/tasks.lua
+data/taskTemplates.lua
+engine/altScoring.lua
+engine/homeSummary.lua
+engine/keyLayout.lua
+engine/activity.lua
+engine/itemMover.lua
+engine/materialUse.lua
+engine/gearUse.lua
+engine/warbank.lua
+ui/theme.lua
+ui/widgets.lua
+ui/format.lua
+ui/window.lua
+ui/minimapButton.lua
+ui/confirm.lua
+ui/taskRow.lua
+ui/pages/home.lua
+ui/pages/characters.lua
+ui/pages/tasks.lua
+ui/pages/alts.lua
+ui/pages/keybinds.lua
+ui/pages/warbank.lua
+ui/pages/settings.lua

@@ -1,392 +1,116 @@
-# organiseMyAlts
+# myToons
 
-organiseMyAlts is a World of Warcraft addon designed to guide solo players through an efficient weekly gameplay loop across multiple characters.
+A solo planner for alts, for retail and WoW Forever. It answers one question: **what should I do next?**
 
----
+- Track daily and weekly tasks on every character, reset automatically.
+- See every character's level, item level and professions in one table.
+- See who to play next, and why.
+- See every character's keys on a keyboard, and the abilities they keep on different keys.
+- Clean up the warbank: see what could go, and put materials in the right character's bank (retail).
 
-## 🎯 Purpose
+Formerly organiseMyAlts. `/alts` replaces `/oma`.
 
-organiseMyAlts helps you answer:
+## Installation
 
-> **“What should I do next?”**
+Put the `myToons` folder in the client's AddOns directory, then restart the game:
 
-It is designed for:
-
-* solo players
-* alt-heavy playstyles
-* limited playtime (~2 hours/day)
-* focus on gear + crafting
-* Delves and Prey (not Mythic+)
-
----
-
-## 🧠 Core Concept
-
-The addon is a:
-
-**decision engine + checklist**
-
-It:
-
-* tracks weekly and daily tasks
-* monitors progress across alts
-* highlights high-value actions
-* reduces decision fatigue
-
----
-
-## 🧩 Current Features (Phase 1)
-
-* character tracking
-* saved variables setup
-* daily + weekly reset handling
-* manual task creation
-* per-character task tracking
-* basic “next tasks” output
-* keybind snapshot capture + consensus suggestions
-* character overview panel (`/oma ui`) with column table showing all alts, scan status, and item level
-
-### Slash commands
-
-```
-/oma
-/oma chars
-/oma tasks
-/oma next
-/oma keybinds
-/oma ui
+```text
+World of Warcraft/_retail_/Interface/AddOns/myToons
+World of Warcraft/_forever_/Interface/AddOns/myToons
 ```
 
----
-
-# 📘 Requirements & Design
-
-## Overview
-
-organiseMyAlts is designed to help solo players manage multiple alts through a clear, efficient weekly loop.
-
-It supports both:
-
-* in-game guidance
-* out-of-game analysis (Python tooling)
-
----
-
-## 🎯 Core Goals
-
-### Primary
-
-* reduce decision fatigue
-* guide next actions
-* manage alts efficiently
-* support solo gameplay
-* track weekly + daily progression
-
-### Secondary
-
-* support crafting workflows
-* enable keybind consistency
-* provide structured data for analysis
-
----
-
-## 🧱 Design Principles
-
-* solo-first
-* alt-first
-* fast scanning > decoration
-* modular Lua files
-* explicit data structures
-* hybrid model (auto + manual)
-* data collection in-game, analysis optional outside
-
----
-
-# ⚙️ Functional Requirements
-
-## Character Registry
-
-* account-wide character tracking
-* updated on login
-* includes class, level, timestamps
-
----
-
-## Character Snapshot Cache (Altoholic-style)
-
-Each character stores:
-
-* class, spec, level
-* item level + equipment
-* professions
-* timestamps
-
-Data is:
-
-* cached per character
-* not assumed live
-
----
-
-## Task System
-
-Supports:
-
-### Reset types
-
-* daily
-* weekly
-* manual
-
-### Fields
-
-* id
-* name
-* category
-* character
-* reset type
-* priority
-* completion state
-
----
-
-## Task Categories
-
-* Delves
-* Prey
-* Crafting
-* Professions
-* Solo Gear
-* Outdoor
-* Currency
-* Custom
-
----
-
-## Priority Levels
-
-* critical
-* high
-* medium
-* low
-
----
-
-## Built-in Tasks (planned)
-
-* Complete Prey Weekly
-* Complete Delves
-* Run 1 Delve
-* Crafting cooldowns
-
----
-
-## Recommendation Engine
-
-The addon must:
-
-* suggest next actions
-* prioritise high-value tasks
-* evolve into scoring system
-
----
-
-## Reset Handling
-
-* detect daily reset
-* detect weekly reset
-* refresh tasks automatically
-
----
-
-## Crafting Tracking
-
-* professions per character
-* cooldown visibility
-* future: crafting sweep
-
----
-
-## Warband Equipment (future)
-
-* detect warbound gear
-* scan bags + bank when visible
-* cache opportunities
-* compare against alt gear
-
----
-
-## Keybind & Action Bar Consistency
-
-Goal:
-
-> consistent ability placement across alts
-
-Model:
-
-```
-role → slot → keybind
-```
-
-Categories:
-
-* assist → 1
-* builder → 2 / 3
-* spender → 4 / 5
-* interrupt → R / `
-* defensive → E
-* movement → Q
-* cooldown → T / Y
-* utility → F1-F4
-
-Current support:
-
-* capture action slot → spell and key → action button snapshots
-* store snapshots with character, spec, talent loadout, and timestamp
-* classify captured abilities (built-in + manual override support)
-* build layered consensus (character → class → account)
-* show recommendations with `/oma keybinds`
-
----
-
-## Out-of-Game Analysis
-
-Data must support Python tooling.
-
-### In-game
-
-* collect data
-* cache snapshots
-* display lightweight info
-
-### Out-of-game
-
-* compare alts
-* analyse gear
-* optimise tasks
-* generate reports
-
----
-
-# 📊 Data Model
-
-```lua
-organiseMyAltsDB = {
-    characters = {},
-    tasks = {},
-    resets = {},
-    warband = {},
-    layouts = {},
-    keybinds = {
-        snapshots = {},
-        classificationOverrides = {},
-    },
-    settings = {},
-}
-```
-
----
-
-# 🚀 Development Phases
-
-## Phase 1 — Foundation (current)
-
-* addon skeleton
-* character tracking
-* reset handling
-* basic task system
-
----
-
-## Phase 2 — Task Engine
-
-* task templates
-* priorities
-* better next-action logic
-
-### Sub-phases
-
-* 2a: character scan cache
-* 2b: warband cache
-* 2c: upgrade matching
-
----
-
-## Phase 3 — Alt Decision Engine
-
-* alt scoring
-* best alt recommendation
-* account-wide optimisation
-
----
-
-## Phase 4 — UI Layer
-
-* dashboard
-* alt overview
-* task panels
-* optional widget
-
----
-
-## Phase 5 — Layout Consistency
-
-* action bar tracking
-* keybind tracking
-* suggestion system
-
----
-
-## Phase 6 — Python Tooling
-
-* SavedVariables parsing
-* reports + analysis
-* upgrade recommendations
-
----
-
-# 📁 Project Structure
-
-```
-organiseMyAlts/
-├── uiTestHarness/
-│   ├── src/
-│   ├── tests/
-│   ├── pytest.ini
-│   └── requirements-dev.txt
-├── core/
-├── data/
-├── engine/
-└── documentation/
-```
-
----
-
-# 🧭 Roadmap (short-term)
-
-1. fix phase 1 loading + commands
-2. add character scan cache
-3. implement task templates
-4. add warband item tracking
-5. build alt scoring system
-
----
-
-# 🧠 Summary
-
-organiseMyAlts is a:
-
-> lightweight planning layer for solo alt gameplay
-
-It aims to:
-
-* organise your week
-* reduce friction
-* improve consistency
-* support deeper analysis
-
----
-
-## Status
-
-Early development — core systems in progress.
+## Getting started
+
+Click the minimap button or type `/alts` to open or close the window. Escape closes it too.
+
+Log in to each character once. That scans its class, level, gear, professions and keybinds. Press Scan on the Home page
+after changing gear. Keybinds are saved for each spec separately, so switch to each one once to have them all.
+
+| Page | What it is for |
+| --- | --- |
+| Home | This character, its next tasks and who to play next |
+| Characters | Every character in a table you can sort. Click one for its details and tasks |
+| Tasks | Tick, add, remove and reset this character's daily and weekly tasks |
+| Alts | Every character ranked by who to play next. Hover for all the reasons, click to open it |
+| Keybinds | Your keyboard, with what each character has on every key |
+| Warbank | What looks out of place in the warbank, and buttons to sort it. Retail only |
+| Settings | Your enchanter (retail), and recent activity. Hover for the time, or tick Show technical details for the full log |
+
+Tasks can only be ticked by the character they belong to. Ticking, removing and Reset offer Undo for a few seconds.
+Reset all and Clear ask first.
+
+## Who to play next
+
+- On retail, characters are ranked by open tasks, crafting cooldowns, item level and how recent their scan is.
+- On Forever, characters below the top level come first, starting with the one closest to its next level as a share of
+  that level. Rested experience decides a tie. Characters at the top level follow, ranked by open
+  tasks, and then any who need logging in to once before their experience is known.
+- The game only gives rested experience for the character you are on. For the others it is worked out from the time since
+  they logged out, using classic rates, and shown as "about".
+
+## The warbank
+
+Open the bank and choose the Warbank page. It lists what looks out of place and why. Tick lines and choose **Move ticked**
+to take them out. A material only this character can use goes to its own bank, and everything else to your bags. One for
+another character's bank stays until you log in to that character. Green, blue and purple gear is marked for your
+enchanter, and only that character can tick it. Choose the enchanter on the Settings page; until you do, it is whoever
+has the most Enchanting skill. Nothing is ever sold or deleted, and Undo puts things
+back.
+
+| Listed | Why |
+| --- | --- |
+| Grey items | Only worth selling |
+| Gear | From an older expansion or for the top level, and no upgrade for any character who can wear it |
+| Consumables | From an older expansion, or only one or two left |
+| Gems and enhancements | From an older expansion |
+| Extra copies | You have a better or equal one there; only for things that do not stack. Gear is kept while enough characters would be better off with it |
+| Heirlooms | Already in your collection, so you can make them again |
+| Materials | Only one of your characters can use it, or none can |
+
+Tabards, quest items, cosmetic gear and legendary gear are never listed. Neither are materials that more than one of your
+characters can use, however old, nor anything in TradeSkillMaster's `Flipping` or `Flipping Guide` profile.
+
+| Button | What it does |
+| --- | --- |
+| Reagents | Moves materials only this character can use to its own bank, and shared ones from its bank to the warbank |
+| Sort tabs | Moves items to the tab set up for them. Right-click a warbank tab to choose what it holds |
+| Tidy | The game's own clean up, which merges stacks. It cannot be undone, so it asks first |
+
+Who can use a material is worked out from its kind, such as cloth or herbs, and the professions of the characters you
+have logged in to. For kinds that do not say, such as elemental materials, only their age counts.
+
+Who can use gear is worked out from each character's class, level and what it wore when last scanned. One within ten
+levels of being able to wear something counts. Strength, agility and intellect are not compared.
+
+## Slash commands
+
+These are optional: everything is in the window. Nothing is written to chat.
+
+| Command | Opens or does |
+| --- | --- |
+| `/alts chars` | Characters |
+| `/alts scan` | Scans this character |
+| `/alts tasks` | Tasks |
+| `/alts done 2`, `/alts undo 2` | Ticks or unticks the task with that number |
+| `/alts daily <name>`, `/alts weekly <name>` | Adds a task |
+| `/alts reset`, `/alts reset all` | Unticks this character's tasks, or everyone's after asking |
+| `/alts rank` | Alts |
+| `/alts keybinds` | Keybinds |
+| `/alts warbank` | Warbank; add `sort`, `reagents` or `tidy` to do that straight away |
+| `/alts logs` | Settings |
+| `/alts debug` | Shows or hides technical details |
+| `/alts logreset` | Clears recent activity after asking |
+
+## Known limits
+
+- Early development: expect changes between versions.
+- Spells are recognised by their English names.
+- On Forever there are no built-in tasks and no item level advice.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for released versions.
+
+## Licence
+
+MIT: see [LICENSE](LICENSE).

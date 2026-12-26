@@ -1,14 +1,12 @@
-local addonName, addon = ...
+local addonName = ...
 
-organiseMyAlts = organiseMyAlts or {}
-local oma = organiseMyAlts
+myToons = myToons or {}
+local oma = myToons
 
 oma.name = addonName
-oma.version = "0.2.2"
 oma.keybindDefaultMaxSnapshots = 120
 
 oma.eventFrame = CreateFrame("Frame")
-oma.lastNextTaskIds = {}
 
 local function dispatchEvent(_, event, ...)
     if type(oma[event]) == "function" then
@@ -20,28 +18,30 @@ oma.eventFrame:SetScript("OnEvent", dispatchEvent)
 oma.eventFrame:RegisterEvent("ADDON_LOADED")
 oma.eventFrame:RegisterEvent("PLAYER_LOGIN")
 oma.eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+oma.eventFrame:RegisterEvent("PLAYER_LOGOUT")
+oma.eventFrame:RegisterEvent("PLAYER_XP_UPDATE")
+oma.eventFrame:RegisterEvent("PLAYER_UPDATE_RESTING")
 
 function oma:ADDON_LOADED(name)
     if name ~= addonName then
         return
     end
 
-    organiseMyAltsDB = organiseMyAltsDB or {}
-    organiseMyAltsDB.characters = organiseMyAltsDB.characters or {}
-    organiseMyAltsDB.tasks = organiseMyAltsDB.tasks or {}
-    organiseMyAltsDB.resets = organiseMyAltsDB.resets or {}
-    organiseMyAltsDB.warband = organiseMyAltsDB.warband or {}
-    organiseMyAltsDB.layouts = organiseMyAltsDB.layouts or {}
-    organiseMyAltsDB.keybinds = organiseMyAltsDB.keybinds or {}
-    local keybindsDB = organiseMyAltsDB.keybinds
+    myToonsDB = myToonsDB or {}
+    myToonsDB.characters = myToonsDB.characters or {}
+    myToonsDB.tasks = myToonsDB.tasks or {}
+    myToonsDB.resets = myToonsDB.resets or {}
+    myToonsDB.warband = myToonsDB.warband or {}
+    myToonsDB.layouts = myToonsDB.layouts or {}
+    myToonsDB.keybinds = myToonsDB.keybinds or {}
+    local keybindsDB = myToonsDB.keybinds
     keybindsDB.snapshots = keybindsDB.snapshots or {}
-    keybindsDB.classificationOverrides = keybindsDB.classificationOverrides or {}
     keybindsDB.maxSnapshots = keybindsDB.maxSnapshots or self.keybindDefaultMaxSnapshots
-    organiseMyAltsDB.settings = organiseMyAltsDB.settings or {}
-    organiseMyAltsDB.uiState = organiseMyAltsDB.uiState or {}
+    myToonsDB.settings = myToonsDB.settings or {}
+    myToonsDB.uiState = myToonsDB.uiState or {}
 
-    self.db = organiseMyAltsDB
-    organiseMyAltsDB.logs = organiseMyAltsDB.logs or {}
+    self.db = myToonsDB
+    myToonsDB.logs = myToonsDB.logs or {}
     if self.trimLogs then
         self:trimLogs()
     end
@@ -49,11 +49,17 @@ end
 
 function oma:PLAYER_LOGIN()
     local charKey = self:getCurrentCharacterKey() or "unknown"
+    self:adoptFormerCharacterKey()
     self:registerCharacter()
     self:scanCurrentCharacter()
+    self:rescanEquipmentLater()
+    self:captureExperience()
     self:initialiseResets()
     self:refreshTaskResets()
     self:ensureTemplateTasks()
+    self:refreshMinimapButton()
+    -- The two games have different events for this, and the client file is not loaded yet when the others are set up.
+    self.eventFrame:RegisterEvent(self.client.specEvent)
     self:log("INFO", string.format("event=session.start char=%s", charKey))
 end
 
@@ -61,133 +67,116 @@ function oma:PLAYER_ENTERING_WORLD()
     self:registerCharacter()
 end
 
-function oma:refreshKeybindStatusUIIfVisible()
-    if self.keybindStatusFrame and self.keybindStatusFrame:IsShown() and self.refreshKeybindStatusUI then
-        self:refreshKeybindStatusUI()
+function oma:PLAYER_LOGOUT()
+    self:stampLogout()
+end
+
+function oma:PLAYER_XP_UPDATE()
+    self:captureExperience()
+end
+
+function oma:PLAYER_UPDATE_RESTING()
+    self:captureExperience()
+end
+
+-- Retail and Forever each send one of these. The bars are filled a moment after the change.
+local SPEC_CHANGE_SECONDS = 2
+
+local function captureNewSpec()
+    C_Timer.After(SPEC_CHANGE_SECONDS, function()
+        oma:registerCharacter()
+        oma:captureKeybindingSnapshot()
+        oma:refreshWindow()
+    end)
+end
+
+function oma:PLAYER_SPECIALIZATION_CHANGED(unit)
+    if unit == nil or unit == "player" then
+        captureNewSpec()
     end
 end
 
-SLASH_ORGANISEMYALTS1 = "/oma"
-
-SlashCmdList["ORGANISEMYALTS"] = function(msg)
-    oma:handleSlash(msg or "")
+function oma:ACTIVE_TALENT_GROUP_CHANGED()
+    captureNewSpec()
 end
 
-function oma:printHelp()
-    self:printSection("commands...")
+SLASH_MYTOONS1 = "/alts"
 
-    self:print("/oma chars     - list characters")
-    self:print("/oma char      - current character summary")
-    self:print("/oma tasks     - list all numbered tasks")
-    self:print("/oma next      - show top numbered tasks")
-    self:print("/oma scan      - rescan current character")
-
-    self:print("/oma done <n>  - complete numbered task")
-    self:print("/oma undo <n>  - undo numbered task")
-
-    self:print("/oma daily     - add custom daily task")
-    self:print("/oma weekly    - add custom weekly task")
-
-    self:print("/oma alts      - show alt rankings")
-    self:print("/oma best      - best alt to play")
-    self:print("/oma keybinds  - capture + show keybind consensus")
-    self:print("/oma ui        - toggle keybind scan status panel")
-
-    self:print("/oma debug     - toggle debug logging")
-    self:print("/oma logs      - show recent logs")
-    self:print("/oma logreset  - clear stored logs")
-
-    self:print("/oma reset     - reset task completion for current character")
-    self:print("/oma reset all - reset task completion for all characters")
+SlashCmdList["MYTOONS"] = function(msg)
+    oma:handleSlash(msg or "")
 end
 
 function oma:handleSlash(msg)
     local command, rest = msg:match("^(%S+)%s*(.-)$")
     command = command and string.lower(command) or ""
 
-    if command == "" or command == "help" then
-        self:printHelp()
+    if command == "" then
+        self:toggleWindow()
 
-    elseif command == "chars" then
-        self:printCharacters()
+    elseif command == "chars" or command == "char" or command == "ui" then
+        self:showPage("characters")
 
-    elseif command == "char" then
-        self:printCurrentCharacterSummary()
-
-    elseif command == "tasks" then
-        self:printTasksForCurrentCharacter()
-
-    elseif command == "next" then
-        self:printNextTasks()
+    elseif command == "tasks" or command == "next" then
+        self:showPage("tasks")
 
     elseif command == "scan" then
-        self:scanCurrentCharacter()
-        self:refreshKeybindStatusUIIfVisible()
-        self:printCurrentCharacterSummary()
+        self:showPage("characters")
+        self:scanFromWindow()
 
-    elseif command == "done" then
-        self:markTaskByVisibleIndex(rest, true)
+    elseif command == "done" or command == "undo" then
+        self:showPage("tasks")
+        self:runWindowAction(command == "done" and "Task done" or "Task reopened", function()
+            return self:markTaskByVisibleIndex(rest, command == "done")
+        end)
 
-    elseif command == "undo" then
-        self:markTaskByVisibleIndex(rest, false)
-
-    elseif command == "daily" then
-        if rest == "" then
-            self:print("usage: /oma daily <name>")
-        else
-            self:createTask(rest, "daily")
-        end
-
-    elseif command == "weekly" then
-        if rest == "" then
-            self:print("usage: /oma weekly <name>")
-        else
-            self:createTask(rest, "weekly")
-        end
-
-    elseif command == "alts" then
-        self:printAltScores()
-    
-    elseif command == "best" then
-        self:printBestAlt()
-    
-    elseif command == "keybinds" then
-        self:captureKeybindingSnapshot()
-        self:printKeybindRecommendations()
-        self:refreshKeybindStatusUIIfVisible()
-
-    elseif command == "ui" then
-        self:toggleKeybindStatusUI()
-
-    elseif command == "debug" then
-        self.db.settings.debug = not self.db.settings.debug
-        self:print("debug logging:", self.db.settings.debug and "ON" or "OFF")
-        self:log(
-            "INFO",
-            string.format(
-                "event=logging.debug_toggle enabled=%s source=slash_debug",
-                self.db.settings.debug and "true" or "false"
-            )
-        )
-
-    elseif command == "logs" then
-        self:printSection("recent logs...")
-
-        local logs = self.db.logs or {}
-        local start = math.max(1, #logs - 10)
-
-        for i = start, #logs do
-            local entry = logs[i]
-            self:print(entry.ts, entry.level or "INFO", entry.msg)
-        end
-
-    elseif command == "logreset" then
-        self:resetLogs()
+    elseif command == "daily" or command == "weekly" then
+        self:showPage("tasks")
+        self:runWindowAction("Added " .. command .. " task: " .. rest, function()
+            return self:createTask(rest, command)
+        end)
 
     elseif command == "reset" then
-        self:resetTasks(rest)
+        self:showPage("tasks")
+        if string.lower(rest) == "all" then
+            self:askResetAllTasks()
+        else
+            self:resetCurrentTasks()
+        end
+
+    elseif command == "rank" or command == "best" then
+        self:showPage("alts")
+
+    elseif command == "keybinds" then
+        self:showPage("keybinds")
+
+    elseif command == "warbank" and self.pages.warbank then
+        self:showPage("warbank")
+        rest = string.lower(rest)
+        if rest == "sort" then
+            self.warbank.sortTabs()
+        elseif rest == "reagents" then
+            self.warbank.reagents()
+        elseif rest == "tidy" then
+            self:askWarbankTidy()
+        elseif rest ~= "" then
+            self:setStatus("Use /alts warbank, or add sort, reagents or tidy.", true)
+        end
+
+    elseif command == "logs" then
+        self:showPage("settings")
+
+    elseif command == "debug" then
+        self:toggleTechnicalDetails()
+
+    elseif command == "logreset" then
+        self:showPage("settings")
+        self:askClearLog()
+
+    elseif command == "help" then
+        self:showPage("home")
 
     else
-        self:printHelp()
+        self:showPage("home")
+        self:setStatus("There is no /alts " .. command .. " command. Everything is in this window.", true)
     end
 end

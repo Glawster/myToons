@@ -1,4 +1,7 @@
-local oma = organiseMyAlts
+local oma = myToons
+
+local EQUIPMENT_DELAY = 4
+local EQUIPMENT_ATTEMPTS = 5
 
 local equipmentSlots = {
     { key = "HEAD", slotId = INVSLOT_HEAD },
@@ -19,26 +22,13 @@ local equipmentSlots = {
     { key = "OFFHAND", slotId = INVSLOT_OFFHAND },
 }
 
-local function professionLabel(profession)
-    if not profession then
-        return "none"
-    end
-
-    local name = profession.name or profession.professionName or "unknown"
-    local skillLevel = profession.skillLevel or 0
-    local maxSkillLevel = profession.maxSkillLevel or 0
-
-    return string.format("%s (%d/%d)", name, skillLevel, maxSkillLevel)
+-- Wands, bows and relics have a slot of their own on Forever.
+if oma.client.isForever then
+    table.insert(equipmentSlots, { key = "RANGED", slotId = INVSLOT_RANGED or 18 })
 end
 
 function oma:getCurrentSpecInfo()
-    local specIndex = GetSpecialization and GetSpecialization()
-    if not specIndex then
-        return nil, nil
-    end
-
-    local specID, specName = GetSpecializationInfo(specIndex)
-    return specID, specName
+    return self.client.specialization()
 end
 
 function oma:getCurrentProfessions(primaryOnly)
@@ -51,7 +41,7 @@ function oma:getCurrentProfessions(primaryOnly)
         all = {},
     }
 
-    local profession1, profession2, archaeology, fishing, cooking = GetProfessions()
+    local profession1, profession2, archaeology, fishing, cooking = self.client.professions()
     local indices = {
         primary1 = profession1,
         primary2 = profession2,
@@ -101,7 +91,7 @@ function oma:scanCurrentEquipment()
         local itemID = GetInventoryItemID("player", entry.slotId)
 
         if itemLink or itemID then
-            local itemName, _, _, itemLevel, _, itemType, itemSubType, _, itemEquipLoc = GetItemInfo(itemLink or itemID)
+            local itemName, _, _, itemLevel, _, itemType, itemSubType, _, itemEquipLoc = self.client.itemInfo(itemLink or itemID)
 
             equipment[entry.key] = {
                 itemID = itemID,
@@ -119,30 +109,51 @@ function oma:scanCurrentEquipment()
     return equipment
 end
 
+-- Saves what is worn. Item levels stay as they were when the game has not loaded every item yet, which returns false.
+local function recordEquipment(self, character)
+    character.equipment = self:scanCurrentEquipment()
+    local average, equipped = self.client.averageItemLevel(character.equipment)
+    if not equipped or equipped <= 0 then
+        return false
+    end
+    character.averageItemLevel, character.equippedItemLevel = average, equipped
+    return true
+end
+
+-- Item details arrive some seconds after login, so the gear is read again until they are all there.
+function oma:rescanEquipmentLater(attempt)
+    attempt = attempt or 1
+    C_Timer.After(EQUIPMENT_DELAY, function()
+        local character = self.db.characters[self:getCurrentCharacterKey() or ""]
+        if not character then
+            return
+        end
+        if recordEquipment(self, character) then
+            self:refreshWindow()
+        elseif attempt < EQUIPMENT_ATTEMPTS then
+            self:rescanEquipmentLater(attempt + 1)
+        end
+    end)
+end
+
 function oma:scanCurrentCharacter()
     local characterKey = self:getCurrentCharacterKey()
-    self:printSection("scan...")
 
     if not characterKey then
-        self:print("unable to identify current character")
         self:log("ERROR", "event=scan.failed reason=missing_character source=scanCurrentCharacter")
-        return
+        return false, "Your character could not be identified."
     end
 
     local character = self.db.characters[characterKey] or {}
     local specID, specName = self:getCurrentSpecInfo()
-    local avgItemLevel, equippedItemLevel = GetAverageItemLevel()
 
-    character.name = UnitName("player")
-    character.realm = GetNormalizedRealmName() or GetRealmName() or "UnknownRealm"
+    character.name, character.realm = self.client.playerIdentity()
     character.class = select(2, UnitClass("player"))
     character.level = UnitLevel("player") or 0
     character.specID = specID
     character.specName = specName
-    character.averageItemLevel = avgItemLevel
-    character.equippedItemLevel = equippedItemLevel
+    recordEquipment(self, character)
     character.professions = self:getCurrentProfessions(true)
-    character.equipment = self:scanCurrentEquipment()
     character.lastLogin = time()
     character.lastScan = time()
 
@@ -170,34 +181,4 @@ function oma:scanCurrentCharacter()
             professionCount
         )
     )
-end
-
-function oma:printCurrentCharacterSummary()
-    local characterKey = self:getCurrentCharacterKey()
-    self:printSection("this character...")
-
-    if not characterKey then
-        self:print("unable to identify current character")
-        return
-    end
-
-    local character = self.db.characters[characterKey]
-    if not character then
-        self:print("no cached data for current character")
-        return
-    end
-
-    self:print("character:", characterKey)
-    self:print("class:", character.class or "unknown")
-    self:print("level:", character.level or 0)
-    self:print("spec:", character.specName or "unknown")
-    self:print("equipped ilvl:", character.equippedItemLevel or "unknown")
-    self:print("average ilvl:", character.averageItemLevel or "unknown")
-
-    local p1 = character.professions and character.professions.primary1 or nil
-    local p2 = character.professions and character.professions.primary2 or nil
-
-    self:print("professions:")
-    self:print("  ", professionLabel(p1))
-    self:print("  ", professionLabel(p2))
 end

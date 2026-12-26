@@ -1,4 +1,4 @@
-local oma = organiseMyAlts
+local oma = myToons
 
 -- 🔹 Initialise reset tracking
 function oma:initialiseResets()
@@ -22,7 +22,6 @@ function oma:refreshTaskResets()
 
     -- 🗓 Daily reset
     if currentDaily ~= self.db.resets.daily then
-        self:printSection("daily reset...")
         local previousDaily = self.db.resets.daily
         local resetCount = 0
         local previouslyCompletedCount = 0
@@ -39,7 +38,6 @@ function oma:refreshTaskResets()
         end
 
         self.db.resets.daily = currentDaily
-        self:print("daily tasks reset")
         self:log(
             "INFO",
             string.format(
@@ -54,7 +52,6 @@ function oma:refreshTaskResets()
 
     -- 📅 Weekly reset
     if currentWeekly ~= self.db.resets.weekly then
-        self:printSection("weekly reset...")
         local previousWeekly = self.db.resets.weekly
         local resetCount = 0
         local previouslyCompletedCount = 0
@@ -71,7 +68,6 @@ function oma:refreshTaskResets()
         end
 
         self.db.resets.weekly = currentWeekly
-        self:print("weekly tasks reset")
         self:log(
             "INFO",
             string.format(

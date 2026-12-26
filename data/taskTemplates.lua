@@ -1,4 +1,4 @@
-local oma = organiseMyAlts
+local oma = myToons
 
 oma.taskTemplates = {
 
